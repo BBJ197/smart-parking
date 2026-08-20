@@ -7,12 +7,12 @@
 // ---------------------------------------------------------------------------
 // Wi-Fi credentials
 // ---------------------------------------------------------------------------
-const char* ssid     = "*******";
-const char* password = "*********";
+const char* ssid     = "bbj";
+const char* password = "32145678";
 
 // Your PC's Flask server for this project (port 5001)
-const char* uploadUrl = "http://<PC_LOCAL_IP>:5001/upload";       // continuous live-feed frames
-const char* checkPlateUrl = "http://<PC_LOCAL_IP>:5001/check_plate"; // triggered plate check
+const char* uploadUrl = "http://192.168.1.2:5001/upload";       // continuous live-feed frames
+const char* checkPlateUrl = "http://192.168.1.2:5001/check_plate"; // triggered plate check
 
 // ---------------------------------------------------------------------------
 // AI-Thinker OV2640 Pin definitions
