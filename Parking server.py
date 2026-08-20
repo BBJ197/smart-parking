@@ -40,14 +40,13 @@ DB_CONFIG = {
 print("Loading license plate detector...")
 import yolov5
 import torch
-from yolov5.models.yolo import DetectionModel
 
-# PyTorch 2.6+ defaults torch.load to weights_only=True for security, which
-# the (older, unmaintained) yolov5 package doesn't account for. We trust this
-# specific model class from a known source, so explicitly allow it.
-torch.serialization.add_safe_globals([DetectionModel])
+_original_load = torch.load
+torch.load = lambda *args, **kwargs: _original_load(*args, **{**kwargs, "weights_only": False})
 
 plate_model = yolov5.load("keremberke/yolov5s-license-plate")
+
+torch.load = _original_load  # restore normal behavior for everything after this
 plate_model.conf = 0.4     # confidence threshold - raise if you get false positives
 plate_model.iou = 0.45
 plate_model.max_det = 1    # we only care about the single best plate per frame
