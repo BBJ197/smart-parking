@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Register Vehicle - Smart Parking System{% endblock %}
+{% block content %}
+    <h1>Register Authorized Vehicle</h1>
+
+    <div class="card">
+        <form action="{{ url_for('register_submit') }}" method="POST" enctype="multipart/form-data">
+            <label>Plate Number (max 10 characters)</label>
+            <input type="text" name="plate_number" maxlength="10" required>
+
+            <label>Driver Name</label>
+            <input type="text" name="driver_name" required>
+
+            <label>Phone Number</label>
+            <input type="tel" name="phone_number">
+
+            <label>Driver Photo</label>
+            <input type="file" name="driver_photo" accept="image/*" capture="environment">
+
+            <label>Car Photo</label>
+            <input type="file" name="car_photo" accept="image/*" capture="environment">
+
+            <button type="submit">Register Vehicle</button>
+        </form>
+    </div>
+{% endblock %}
