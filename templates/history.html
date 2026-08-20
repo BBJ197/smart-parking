@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Parking History - Smart Parking System{% endblock %}
+{% block content %}
+    <h1>Parking History</h1>
+
+    <div class="card">
+        <table>
+            <tr>
+                <th>Time</th>
+                <th>Plate</th>
+                <th>Driver</th>
+                <th>Photo</th>
+                <th>Result</th>
+            </tr>
+            {% for e in events %}
+            <tr>
+                <td>{{ e.event_time.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                <td>{{ e.plate_number }}</td>
+                <td>{{ e.driver_name or "-" }}</td>
+                <td>
+                    {% if e.has_photo %}
+                        <img src="{{ url_for('history_photo', source=e.source, event_id=e.event_id) }}">
+                    {% else %}-{% endif %}
+                </td>
+                <td>
+                    {% if e.authorized %}
+                        <span class="badge badge-authorized">Authorized</span>
+                    {% else %}
+                        <span class="badge badge-denied">Denied</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5">No parking events yet.</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+{% endblock %}
