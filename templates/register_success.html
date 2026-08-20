@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Registered - Smart Parking System{% endblock %}
+{% block content %}
+    <div class="card">
+        <h1>Vehicle Registered</h1>
+        <p><strong>{{ plate_number }}</strong> registered for <strong>{{ driver_name }}</strong>.</p>
+        <div class="quick-links">
+            <a class="btn" href="{{ url_for('register_form') }}">Register Another</a>
+            <a class="btn btn-secondary" href="{{ url_for('list_vehicles') }}">View All Vehicles</a>
+        </div>
+    </div>
+{% endblock %}
