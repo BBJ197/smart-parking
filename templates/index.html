@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Home - Smart Parking System{% endblock %}
+{% block content %}
+    <h1>Live Gate Camera</h1>
+
+    <div class="card feed-wrapper">
+        <img src="{{ url_for('video_feed') }}" alt="Waiting for camera stream...">
+    </div>
+
+    <div class="card">
+        <h2>Quick Actions</h2>
+        <div class="quick-links">
+            <a class="btn" href="{{ url_for('register_form') }}">Register a Vehicle</a>
+            <a class="btn btn-secondary" href="{{ url_for('list_vehicles') }}">View Registered Vehicles</a>
+            <a class="btn btn-secondary" href="{{ url_for('history') }}">View Parking History</a>
+        </div>
+    </div>
+{% endblock %}
