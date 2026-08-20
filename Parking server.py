@@ -1,10 +1,30 @@
+"""
+Smart Parking System - PC server
+
+- ESP32-CAM streams continuously to /upload -> shown live on the home page
+- When the ultrasonic sensor detects a car, the ESP32 also POSTs a frame to
+  /check_plate, which locates + reads the plate, checks it against
+  PostgreSQL, logs the event, and responds with an authorization decision
+  the ESP32 uses to open the servo/gate and light the correct LED.
+- /register, /vehicles, /history provide a basic web UI for managing
+  authorized vehicles and reviewing past events.
+
+Install dependencies:
+    pip install flask opencv-python easyocr psycopg2-binary numpy yolov5 python-dotenv
+
+Run:
+    python parking_server.py
+"""
+
 import os
 import re
+import time
+import threading
 
 import cv2
 import numpy as np
 import psycopg2
-from flask import Flask, request, jsonify, Response
+from flask import Flask, request, jsonify, Response, render_template, redirect, url_for
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -31,6 +51,12 @@ DB_CONFIG = {
     "password": os.getenv("DB_PASSWORD"),
 }
 
+# ---------------------------------------------------------------------------
+# Live feed state (shared, protected by a lock)
+# ---------------------------------------------------------------------------
+feed_lock = threading.Lock()
+latest_frame_bytes = None
+
 
 # ---------------------------------------------------------------------------
 # Pretrained license plate detector (YOLOv5, fine-tuned specifically for
@@ -41,15 +67,18 @@ print("Loading license plate detector...")
 import yolov5
 import torch
 
+# PyTorch 2.6+ defaults torch.load to weights_only=True for security, which
+# the (older, unmaintained) yolov5 package doesn't account for. We trust this
+# specific model from a known source, so load it with the older behavior.
 _original_load = torch.load
 torch.load = lambda *args, **kwargs: _original_load(*args, **{**kwargs, "weights_only": False})
 
 plate_model = yolov5.load("keremberke/yolov5s-license-plate")
-
-torch.load = _original_load  # restore normal behavior for everything after this
 plate_model.conf = 0.4     # confidence threshold - raise if you get false positives
 plate_model.iou = 0.45
 plate_model.max_det = 1    # we only care about the single best plate per frame
+
+torch.load = _original_load  # restore normal behavior for everything after this
 print("Plate detector ready.")
 
 print("Loading EasyOCR model...")
@@ -67,7 +96,6 @@ def locate_plate(image):
     if predictions.shape[0] == 0:
         return None
 
-    # max_det=1 means at most one row, but be defensive anyway
     best = predictions[predictions[:, 4].argmax()]
     x1, y1, x2, y2 = [int(v) for v in best[:4]]
 
@@ -148,48 +176,55 @@ def log_unauthorized_attempt(plate_text, photo_bytes):
     conn.close()
 
 
+# ---------------------------------------------------------------------------
+# Home page + live feed
+# ---------------------------------------------------------------------------
+@app.route("/")
+def home():
+    return render_template("index.html")
+
+
+@app.route("/upload", methods=["POST"])
+def upload_frame():
+    """Continuous stream frames from the ESP32, used for the live feed."""
+    global latest_frame_bytes
+
+    if not request.data:
+        return "No image data", 400
+
+    with feed_lock:
+        latest_frame_bytes = request.data
+
+    return "OK", 200
+
+
+def generate_stream():
+    while True:
+        with feed_lock:
+            frame_bytes = latest_frame_bytes
+
+        if frame_bytes is None:
+            time.sleep(0.05)
+            continue
+
+        yield (
+            b"--frame\r\n"
+            b"Content-Type: image/jpeg\r\n\r\n" + frame_bytes + b"\r\n"
+        )
+        time.sleep(0.03)
+
+
+@app.route("/video_feed")
+def video_feed():
+    return Response(generate_stream(), mimetype="multipart/x-mixed-replace; boundary=frame")
+
+
+# ---------------------------------------------------------------------------
+# Vehicle registration
+# ---------------------------------------------------------------------------
 @app.route("/register", methods=["GET"])
 def register_form():
-    return '''
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <title>Register Authorized Vehicle</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
-            body { background:#111; color:#fff; font-family:sans-serif; text-align:center; padding:20px; }
-            form { max-width:400px; margin:0 auto; text-align:left; }
-            label { display:block; margin-top:12px; margin-bottom:4px; }
-            input { width:100%; padding:8px; border-radius:6px; border:none; box-sizing:border-box; }
-            button { margin-top:20px; width:100%; padding:12px; background:#00ffcc; border:none;
-                     border-radius:8px; font-size:1em; font-weight:bold; }
-            a { color:#00ffcc; }
-        </style>
-    </head>
-    <body>
-        <h2>Register Authorized Vehicle</h2>
-        <form action="/register" method="POST" enctype="multipart/form-data">
-            <label>Plate Number (max 10 chars)</label>
-            <input type="text" name="plate_number" maxlength="10" required>
-
-            <label>Driver Name</label>
-            <input type="text" name="driver_name" required>
-
-            <label>Phone Number</label>
-            <input type="text" name="phone_number">
-
-            <label>Driver Photo</label>
-            <input type="file" name="driver_photo" accept="image/*" capture="environment">
-
-            <label>Car Photo</label>
-            <input type="file" name="car_photo" accept="image/*" capture="environment">
-
-            <button type="submit">Register Vehicle</button>
-        </form>
-        <p><a href="/vehicles">View registered vehicles</a></p>
-    </body>
-    </html>
-    '''
+    return render_template("register.html")
 
 
 @app.route("/register", methods=["POST"])
@@ -235,18 +270,12 @@ def register_submit():
     cur.close()
     conn.close()
 
-    return f'''
-    <!DOCTYPE html>
-    <html>
-    <body style="background:#111; color:#fff; font-family:sans-serif; text-align:center; padding-top:60px;">
-        <h2>&#9989; {plate_number} registered for {driver_name}</h2>
-        <p><a href="/register" style="color:#00ffcc;">Register another</a> &nbsp;|&nbsp;
-           <a href="/vehicles" style="color:#00ffcc;">View all vehicles</a></p>
-    </body>
-    </html>
-    '''
+    return render_template("register_success.html", plate_number=plate_number, driver_name=driver_name)
 
 
+# ---------------------------------------------------------------------------
+# Vehicle list / management
+# ---------------------------------------------------------------------------
 @app.route("/vehicles")
 def list_vehicles():
     conn = get_connection()
@@ -257,58 +286,12 @@ def list_vehicles():
         "(car_photo IS NOT NULL) AS has_car_photo "
         "FROM authorized_vehicles ORDER BY authorized_at DESC"
     )
-    rows = cur.fetchall()
+    columns = ["plate_number", "driver_name", "phone_number", "is_active", "has_driver_photo", "has_car_photo"]
+    vehicles = [dict(zip(columns, row)) for row in cur.fetchall()]
     cur.close()
     conn.close()
 
-    rows_html = ""
-    for plate, name, phone, is_active, has_driver_photo, has_car_photo in rows:
-        status = "Active" if is_active else "Inactive"
-        status_color = "#00ffcc" if is_active else "#ff4444"
-        driver_img = f'<img src="/photo/{plate}/driver" height="60">' if has_driver_photo else "-"
-        car_img = f'<img src="/photo/{plate}/car" height="60">' if has_car_photo else "-"
-        toggle_label = "Deactivate" if is_active else "Activate"
-
-        rows_html += f'''
-        <tr>
-            <td>{plate}</td>
-            <td>{name}</td>
-            <td>{phone or "-"}</td>
-            <td>{driver_img}</td>
-            <td>{car_img}</td>
-            <td style="color:{status_color};">{status}</td>
-            <td>
-                <form action="/vehicles/{plate}/toggle" method="POST">
-                    <button type="submit">{toggle_label}</button>
-                </form>
-            </td>
-        </tr>
-        '''
-
-    return f'''
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <title>Registered Vehicles</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
-            body {{ background:#111; color:#fff; font-family:sans-serif; padding:20px; }}
-            table {{ width:100%; border-collapse:collapse; }}
-            th, td {{ border-bottom:1px solid #333; padding:8px; text-align:left; font-size:0.9em; }}
-            button {{ background:#00ffcc; border:none; border-radius:6px; padding:6px 10px; cursor:pointer; }}
-            a {{ color:#00ffcc; }}
-        </style>
-    </head>
-    <body>
-        <h2>Registered Vehicles</h2>
-        <p><a href="/register">+ Register a new vehicle</a></p>
-        <table>
-            <tr><th>Plate</th><th>Driver</th><th>Phone</th><th>Driver Photo</th><th>Car Photo</th><th>Status</th><th></th></tr>
-            {rows_html}
-        </table>
-    </body>
-    </html>
-    '''
+    return render_template("vehicles.html", vehicles=vehicles)
 
 
 @app.route("/photo/<plate_number>/<which>")
@@ -341,9 +324,88 @@ def toggle_vehicle(plate_number):
     conn.commit()
     cur.close()
     conn.close()
-    return list_vehicles()
+    return redirect(url_for("list_vehicles"))
 
 
+# ---------------------------------------------------------------------------
+# Parking history (combines authorized entries + unauthorized attempts)
+# ---------------------------------------------------------------------------
+@app.route("/history")
+def history():
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute(
+        "SELECT record_id, plate_number, driver_name, entry_time, "
+        "(license_at_entry_photo IS NOT NULL) AS has_photo "
+        "FROM parking_record ORDER BY entry_time DESC LIMIT 100"
+    )
+    authorized_rows = cur.fetchall()
+
+    cur.execute(
+        "SELECT visiting_id, plate_number, tried_entry_time, "
+        "(license_at_entry_photo IS NOT NULL) AS has_photo "
+        "FROM unauthorized_visited_vehicles ORDER BY tried_entry_time DESC LIMIT 100"
+    )
+    unauthorized_rows = cur.fetchall()
+
+    cur.close()
+    conn.close()
+
+    events = []
+    for record_id, plate_number, driver_name, entry_time, has_photo in authorized_rows:
+        events.append({
+            "event_id": record_id,
+            "source": "authorized",
+            "plate_number": plate_number,
+            "driver_name": driver_name,
+            "event_time": entry_time,
+            "authorized": True,
+            "has_photo": has_photo,
+        })
+
+    for visiting_id, plate_number, tried_entry_time, has_photo in unauthorized_rows:
+        events.append({
+            "event_id": visiting_id,
+            "source": "unauthorized",
+            "plate_number": plate_number,
+            "driver_name": None,
+            "event_time": tried_entry_time,
+            "authorized": False,
+            "has_photo": has_photo,
+        })
+
+    events.sort(key=lambda e: e["event_time"], reverse=True)
+    events = events[:100]
+
+    return render_template("history.html", events=events)
+
+
+@app.route("/history_photo/<source>/<int:event_id>")
+def history_photo(source, event_id):
+    if source == "authorized":
+        table, id_col, photo_col = "parking_record", "record_id", "license_at_entry_photo"
+    elif source == "unauthorized":
+        table, id_col, photo_col = "unauthorized_visited_vehicles", "visiting_id", "license_at_entry_photo"
+    else:
+        return "Invalid source", 400
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(f"SELECT {photo_col} FROM {table} WHERE {id_col} = %s", (event_id,))
+    row = cur.fetchone()
+    cur.close()
+    conn.close()
+
+    if not row or row[0] is None:
+        return "No photo found", 404
+
+    return Response(bytes(row[0]), mimetype="image/jpeg")
+
+
+# ---------------------------------------------------------------------------
+# Plate check (triggered by the ESP32's ultrasonic sensor)
+# ---------------------------------------------------------------------------
 @app.route("/check_plate", methods=["POST"])
 def check_plate():
     if not request.data:
@@ -359,8 +421,6 @@ def check_plate():
 
     authorized, driver_name = check_authorized(plate_text)
 
-    # request.data is already the raw JPEG bytes sent by the ESP32 -
-    # store those directly, no need to re-encode
     photo_bytes = request.data
 
     if authorized:
