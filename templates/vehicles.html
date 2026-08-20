@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Registered Vehicles - Smart Parking System{% endblock %}
+{% block content %}
+    <h1>Registered Vehicles</h1>
+    <p><a class="btn" href="{{ url_for('register_form') }}">+ Register a New Vehicle</a></p>
+
+    <div class="card">
+        <table>
+            <tr>
+                <th>Plate</th>
+                <th>Driver</th>
+                <th>Phone</th>
+                <th>Driver Photo</th>
+                <th>Car Photo</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+            {% for v in vehicles %}
+            <tr>
+                <td>{{ v.plate_number }}</td>
+                <td>{{ v.driver_name }}</td>
+                <td>{{ v.phone_number or "-" }}</td>
+                <td>
+                    {% if v.has_driver_photo %}
+                        <img src="{{ url_for('serve_photo', plate_number=v.plate_number, which='driver') }}">
+                    {% else %}-{% endif %}
+                </td>
+                <td>
+                    {% if v.has_car_photo %}
+                        <img src="{{ url_for('serve_photo', plate_number=v.plate_number, which='car') }}">
+                    {% else %}-{% endif %}
+                </td>
+                <td class="{{ 'status-active' if v.is_active else 'status-inactive' }}">
+                    {{ "Active" if v.is_active else "Inactive" }}
+                </td>
+                <td>
+                    <form action="{{ url_for('toggle_vehicle', plate_number=v.plate_number) }}" method="POST">
+                        <button type="submit">{{ "Deactivate" if v.is_active else "Activate" }}</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7">No vehicles registered yet.</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+{% endblock %}
