@@ -1,0 +1,201 @@
+/* Smart Parking System - basic, plain styling. Blue as the main color. */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, Helvetica, sans-serif;
+    background-color: #f4f6f8;
+    color: #222;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Navigation bar                                                          */
+/* ---------------------------------------------------------------------- */
+nav {
+    background-color: #1a56db;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+nav .brand {
+    color: #ffffff;
+    font-size: 1.2em;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+nav .links a {
+    color: #ffffff;
+    text-decoration: none;
+    margin-left: 18px;
+    font-size: 0.95em;
+}
+
+nav .links a:hover {
+    text-decoration: underline;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Page layout                                                             */
+/* ---------------------------------------------------------------------- */
+main {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px 16px;
+}
+
+h1, h2 {
+    color: #1a56db;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Cards / boxes                                                           */
+/* ---------------------------------------------------------------------- */
+.card {
+    background-color: #ffffff;
+    border: 1px solid #dbe1e8;
+    border-radius: 6px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Live feed                                                               */
+/* ---------------------------------------------------------------------- */
+.feed-wrapper {
+    text-align: center;
+}
+
+.feed-wrapper img {
+    max-width: 100%;
+    border: 2px solid #1a56db;
+    border-radius: 6px;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Buttons                                                                  */
+/* ---------------------------------------------------------------------- */
+button, .btn {
+    background-color: #1a56db;
+    color: #ffffff;
+    border: none;
+    border-radius: 4px;
+    padding: 10px 16px;
+    font-size: 0.95em;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+}
+
+button:hover, .btn:hover {
+    background-color: #1443ad;
+}
+
+.btn-secondary {
+    background-color: #ffffff;
+    color: #1a56db;
+    border: 1px solid #1a56db;
+}
+
+.btn-secondary:hover {
+    background-color: #eef2ff;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Forms                                                                    */
+/* ---------------------------------------------------------------------- */
+form {
+    max-width: 420px;
+}
+
+label {
+    display: block;
+    margin-top: 12px;
+    margin-bottom: 4px;
+    font-weight: bold;
+    font-size: 0.9em;
+}
+
+input[type="text"],
+input[type="tel"],
+input[type="file"] {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 0.95em;
+}
+
+form button {
+    margin-top: 20px;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Tables                                                                   */
+/* ---------------------------------------------------------------------- */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: #ffffff;
+}
+
+th, td {
+    text-align: left;
+    padding: 10px;
+    border-bottom: 1px solid #e2e6ea;
+    font-size: 0.9em;
+}
+
+th {
+    background-color: #eef2ff;
+    color: #1a56db;
+}
+
+td img {
+    height: 55px;
+    border-radius: 4px;
+}
+
+.status-active {
+    color: #1a8a4a;
+    font-weight: bold;
+}
+
+.status-inactive {
+    color: #c0392b;
+    font-weight: bold;
+}
+
+.badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    font-weight: bold;
+}
+
+.badge-authorized {
+    background-color: #e3f7e9;
+    color: #1a8a4a;
+}
+
+.badge-denied {
+    background-color: #fdecea;
+    color: #c0392b;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Home page quick links                                                   */
+/* ---------------------------------------------------------------------- */
+.quick-links {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+}
