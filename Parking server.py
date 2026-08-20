@@ -109,22 +109,39 @@ def locate_plate(image):
 
 
 def read_plate_text(image):
-    """Locate the plate (if possible) and OCR it. Falls back to OCR-ing
-    the whole frame if no clean detection was found."""
+    """Locate the plate, isolate the center, and filter out side characters."""
     crop = locate_plate(image)
-    target = crop if crop is not None else image
+    
+    if crop is not None:
+        # If YOLO finds the plate, physically slice off the left 15% (Amharic chars) 
+        # and the right 15% (stacked letters) so EasyOCR never even sees them.
+        h, w, _ = crop.shape
+        target = crop[:, int(w * 0.15):int(w * 0.85)]
+    else:
+        # If YOLO fails, use the whole image but it will be prone to background noise
+        target = image
 
-    results = reader.readtext(target)
+    # width_ths=0.1 forces EasyOCR to keep separated text in separate boxes
+    # rather than gluing the whole plate into one giant string.
+    results = reader.readtext(target, width_ths=0.1)
+    
     if not results:
         return None
 
-    raw_text = "".join([r[1] for r in results])
-    clean_text = re.sub(r"[^A-Za-z0-9]", "", raw_text).upper()
+    best_text = ""
+    
+    for (bbox, text, prob) in results:
+        # Strip out spaces and punctuation
+        clean_text = re.sub(r"[^A-Za-z0-9]", "", text).upper()
+        
+        # Filter out short noise. Circled numbers and stacked letters 
+        # usually register as 1 or 2 characters. Main plates are 4+ characters.
+        if len(clean_text) >= 4:
+            # If we find multiple text blocks, keep the longest one
+            if len(clean_text) > len(best_text):
+                best_text = clean_text
 
-    # plate_number columns are VARCHAR(10) in your schema - truncate to fit
-    clean_text = clean_text[:10]
-
-    return clean_text if clean_text else None
+    return best_text[:10] if best_text else None
 
 
 def check_authorized(plate_text):
