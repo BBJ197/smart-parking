@@ -7,11 +7,12 @@
 // ---------------------------------------------------------------------------
 // Wi-Fi credentials
 // ---------------------------------------------------------------------------
-const char* ssid     = "bbj";
-const char* password = "32145678";
+const char* ssid     = "*******";
+const char* password = "*********";
 
 // Your PC's Flask server for this project (port 5001)
-const char* serverUrl = "http://<PC_LOCAL_IP>:5001/check_plate";  // e.g. http://192.168.43.100:5001/check_plate
+const char* uploadUrl = "http://<PC_LOCAL_IP>:5001/upload";       // continuous live-feed frames
+const char* checkPlateUrl = "http://<PC_LOCAL_IP>:5001/check_plate"; // triggered plate check
 
 // ---------------------------------------------------------------------------
 // AI-Thinker OV2640 Pin definitions
@@ -47,6 +48,9 @@ Servo gateServo;
 const int DISTANCE_THRESHOLD_CM = 15;   // car must be closer than this to trigger a check
 const unsigned long COOLDOWN_MS = 8000; // ignore new triggers for this long after a check
 unsigned long lastTriggerTime = 0;
+
+const unsigned long STREAM_INTERVAL_MS = 200;  // how often to send a frame for the live feed
+unsigned long lastStreamTime = 0;
 
 const int SERVO_CLOSED_ANGLE = 0;
 const int SERVO_OPEN_ANGLE   = 90;
@@ -133,26 +137,29 @@ void denyRed() {
     digitalWrite(RED_LED, LOW);
 }
 
-void checkPlate() {
-    camera_fb_t *fb = esp_camera_fb_get();
-    if (!fb) {
-        Serial.println("Camera capture failed");
-        return;
-    }
+void sendStreamFrame(camera_fb_t *fb) {
+    if (WiFi.status() != WL_CONNECTED) return;
 
+    HTTPClient http;
+    http.begin(uploadUrl);
+    http.addHeader("Content-Type", "image/jpeg");
+    http.setTimeout(3000);
+    http.POST(fb->buf, fb->len);
+    http.end();
+}
+
+void checkPlate(camera_fb_t *fb) {
     if (WiFi.status() != WL_CONNECTED) {
         Serial.println("WiFi disconnected, skipping check");
-        esp_camera_fb_return(fb);
         return;
     }
 
     HTTPClient http;
-    http.begin(serverUrl);
+    http.begin(checkPlateUrl);
     http.addHeader("Content-Type", "image/jpeg");
     http.setTimeout(15000);  // OCR + DB lookup can take a few seconds
 
     int httpResponseCode = http.POST(fb->buf, fb->len);
-    esp_camera_fb_return(fb);
 
     if (httpResponseCode == 200) {
         String response = http.getString();
@@ -209,15 +216,36 @@ void loop() {
         connectWiFi();
     }
 
+    unsigned long now = millis();
+
+    // Continuous live feed - send a frame at a steady interval
+    bool timeToStream = (now - lastStreamTime) >= STREAM_INTERVAL_MS;
+
     long distance = readDistanceCM();
+    bool cooldownExpired = (now - lastTriggerTime) > COOLDOWN_MS;
+    bool carDetected = (distance > 0 && distance < DISTANCE_THRESHOLD_CM && cooldownExpired);
 
-    bool cooldownExpired = (millis() - lastTriggerTime) > COOLDOWN_MS;
+    if (timeToStream || carDetected) {
+        camera_fb_t *fb = esp_camera_fb_get();
+        if (!fb) {
+            Serial.println("Camera capture failed");
+            delay(100);
+            return;
+        }
 
-    if (distance > 0 && distance < DISTANCE_THRESHOLD_CM && cooldownExpired) {
-        Serial.printf("Car detected at %ld cm - checking plate...\n", distance);
-        lastTriggerTime = millis();
-        checkPlate();
+        if (timeToStream) {
+            lastStreamTime = now;
+            sendStreamFrame(fb);
+        }
+
+        if (carDetected) {
+            Serial.printf("Car detected at %ld cm - checking plate...\n", distance);
+            lastTriggerTime = now;
+            checkPlate(fb);  // uses the same frame - avoids a second capture
+        }
+
+        esp_camera_fb_return(fb);
     }
 
-    delay(200);  // ultrasonic polling rate
+    delay(50);
 }
