@@ -1,19 +1,3 @@
-"""
-Smart Parking System - PC server
-
-Receives a captured frame from the ESP32-CAM (sent when the ultrasonic
-sensor detects a car), locates and reads the license plate, checks it
-against a PostgreSQL table of authorized vehicles, logs the event with a
-timestamped photo, and responds with an authorization decision that the
-ESP32 uses to open the servo/gate and light the correct LED.
-
-Install dependencies:
-    pip install flask opencv-python easyocr psycopg2-binary numpy yolov5
-
-Run:
-    python parking_server.py
-"""
-
 import os
 import re
 
