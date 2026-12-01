@@ -16,7 +16,7 @@ An AI-powered smart parking system using ESP32-CAM, computer vision and automati
 ## Tech Stack
 
 <p>
-  <img src="https://skillicons.dev/icons?i=python,flask,opencv,pytorch,postgres,arduino,cpp" />
+  <img src="https://skillicons.dev/icons?i=python,opencv,pytorch,postgres,arduino,cpp" />
 </p>
 
 ## Hardware
